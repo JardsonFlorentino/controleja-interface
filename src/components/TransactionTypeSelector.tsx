@@ -11,13 +11,13 @@ const TransactionTypeSelector = ({ value, onChange, id }: TransactionTypeSelecto
     {
       type: TransactionType.EXPENSE,
       label: "Despesa",
-      activeClasses: "bg-red-500 border-red-500 text-red-700 font-medium",
+      activeClasses: "bg-red-500/10 border-red-500 text-red-400 font-semibold",
       inativeClasses: "bg-transparent border-red-300 text-red-500 hover:bg-red-50",
     },
     {
       type: TransactionType.INCOME,
       label: "Receita",
-      activeClasses: "bg-green-100 border-green-500 text-green-700 font-medium",
+      activeClasses: "bg-green-500/10 border-green-500 text-green-400 font-semibold",
       inativeClasses: "bg-transparent border-green-300 text-green-500 hover:bg-green-50",
     },
   ];
@@ -28,6 +28,7 @@ const TransactionTypeSelector = ({ value, onChange, id }: TransactionTypeSelecto
         <button
           key={item.type}
           type="button"
+          aria-pressed={value === item.type}
           onClick={() => onChange(item.type)}
           className={`cursor-pointer flex items-center justify-center border rounded-md py-2 px-4 transition-all
             ${value === item.type ? item.activeClasses : item.inativeClasses}

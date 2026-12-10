@@ -50,7 +50,7 @@ const Header = () => {
         <div className="hidden md:flex items-center justify-between py-4">
           {/* LOGO */}
           <Link
-            to="/"
+            to={isAutenticated ? "/dashboard" : "/"}
             className="flex items-center"
           >
             <BrandLogo className="h-9 w-auto" />
@@ -105,7 +105,7 @@ const Header = () => {
           {/* Linha 1: logo + avatar/sair */}
           <div className="flex items-center justify-between gap-3">
             <Link
-              to="/"
+              to={isAutenticated ? "/dashboard" : "/"}
               className="flex items-center"
             >
               <BrandLogo className="h-8 w-auto" />

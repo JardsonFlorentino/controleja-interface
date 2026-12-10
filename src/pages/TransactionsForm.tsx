@@ -14,7 +14,7 @@ import { type CreateTransactionDTO, TransactionType } from "../types/transaction
 
 interface FormData {
   description: string;
-  amount: number;
+  amount: string;
   date: string;
   categoryId: string;
   type: TransactionType;
@@ -22,7 +22,7 @@ interface FormData {
 
 const initialFormData = {
   description: "",
-  amount: 0,
+  amount: "",
   date: "",
   categoryId: "",
   type: TransactionType.EXPENSE,
@@ -52,7 +52,7 @@ const TransactionsForm = () => {
       return false;
     }
 
-    if (formData.amount <= 0) {
+    if (Number(formData.amount) <= 0) {
       setError("O valor da transação deve ser maior que zero.");
       return false;
     }
@@ -140,7 +140,7 @@ const TransactionsForm = () => {
               step="0.01"
               value={formData.amount}
               onChange={handleChange}
-              placeholder="R$ 0.,00"
+              placeholder="0,00"
               icon={<DollarSign className="w-4 h-4" />}
               required
             />

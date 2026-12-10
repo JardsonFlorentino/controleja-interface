@@ -24,10 +24,11 @@ const Select = ({
   id,
   ...rest
 }: SelectProps) => {
-  const selectId = useId();
+  const generatedId = useId();
+  const selectId = id || generatedId;
 
   return (
-    <div className={`${fullWidth ? "w-full" : ""} mb-4 relative`}>
+    <div className={`${fullWidth ? "w-full" : ""} mb-4`}>
       {label && (
         <label htmlFor={selectId} className="block text-sm font-medium text-gray-50 mb-2">
           {label}
@@ -36,28 +37,34 @@ const Select = ({
 
       <div className="relative">
         {icon && (
-          <div className="absolute inset-y-0 top-6 left-0 pl-2 flex items-center text-gray-400">
+          <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
             {icon}
           </div>
         )}
-      </div>
 
-      <select
-        id={selectId}
-        {...rest}
-        className={`block w-full bg-gray-800 py-3 pl-10 pr-4 rounded-xl text-gray-50 text-sm border ${error ? "border-red-500" : "border-gray-700"}
-        ${error ? "focus:border-red-500" : "focus:border-primary-500"} outline-none appearance-none `}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <div className="absolute inset-y-0 top-6 right-0 flex items-center pr-3">
-        <ChevronDown className="h-5 w-5 text-gray-50" />
+        <select
+          {...rest}
+          id={selectId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${selectId}-error` : undefined}
+          className={`block w-full appearance-none rounded-xl border bg-gray-800 py-3 pr-10 text-sm text-gray-50 transition-colors
+          ${icon ? "pl-10" : "pl-4"}
+          ${error ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : "border-gray-700 hover:border-gray-600 focus:border-primary-500 focus:ring-primary-500/20"}
+          focus:outline-none focus:ring-2 ${className}`}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value} className="bg-gray-800 text-gray-50">
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
       </div>
-      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+      {error && (
+        <p id={`${selectId}-error`} className="mt-1 text-sm text-red-500">
+          {error}
+        </p>
+      )}
     </div>
   );
 };
