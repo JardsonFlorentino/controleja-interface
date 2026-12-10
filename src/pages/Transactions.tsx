@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowRightLeft,
   ArrowUp,
+  Check,
   Pencil,
   Plus,
   Search,
@@ -174,8 +175,8 @@ const Transactions = () => {
                       <th scope="col" className="px-3 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
                         Valor
                       </th>
-                      <th scope="col" className="px-3 py-3 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">
-                        {''}
+                      <th scope="col" className="w-48 px-3 py-3 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">
+                        Ações
                       </th>
                     </tr>
                   </thead>
@@ -263,41 +264,46 @@ const Transactions = () => {
                             </span>
                         </td>
 
-                        <td className="px-3 py-4 whitespace-nowrap cursor-pointer">
-                          {!transaction.isTransfer && (
-                            <Link
-                              to={`/transacoes/editar/${transaction.id}`}
-                              aria-label={`Editar ${transaction.description}`}
-                              title="Editar transação"
-                              className="mr-2 inline-flex rounded-full p-1 text-gray-300 hover:bg-gray-700 hover:text-primary-300"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Link>
-                          )}
-                          {transaction.type === TransactionType.EXPENSE &&
-                            transaction.status === "pending" && (
-                              <Button
-                                type="button"
-                                variant="success"
-                                className="mr-2 px-3 py-1.5 text-xs"
-                                isLoading={payingId === transaction.id}
-                                onClick={() => void handlePay(transaction.id)}
+                        <td className="px-3 py-4">
+                          <div className="flex min-w-max items-center justify-end gap-2">
+                            {!transaction.isTransfer && (
+                              <Link
+                                to={`/transacoes/editar/${transaction.id}`}
+                                aria-label={`Editar ${transaction.description}`}
+                                title="Editar transação"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-gray-300 transition-colors hover:border-primary-500/50 hover:bg-primary-500/10 hover:text-primary-300"
                               >
-                                Pagar
-                              </Button>
+                                <Pencil className="h-4 w-4" />
+                              </Link>
                             )}
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(transaction.id)}
-                            className="text-red-500 hover:text-red-400 rounded-full cursor-pointer"
-                            disabled={deletingId === transaction.id}
-                          >
-                            {deletingId === transaction.id ? (
-                              <span className="inline-block w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <Trash2 className="w-4 h-4" />
-                            )}
-                          </button>
+                            {transaction.type === TransactionType.EXPENSE &&
+                              transaction.status === "pending" && (
+                                <Button
+                                  type="button"
+                                  variant="success"
+                                  className="h-9 gap-1.5 px-3 py-2 text-xs"
+                                  isLoading={payingId === transaction.id}
+                                  onClick={() => void handlePay(transaction.id)}
+                                >
+                                  <Check className="h-4 w-4" />
+                                  Pagar
+                                </Button>
+                              )}
+                            <button
+                              type="button"
+                              aria-label={`Excluir ${transaction.description}`}
+                              title="Excluir transação"
+                              onClick={() => void handleDelete(transaction.id)}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-red-400 transition-colors hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-50"
+                              disabled={deletingId === transaction.id}
+                            >
+                              {deletingId === transaction.id ? (
+                                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-red-400 border-t-transparent" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" />
+                              )}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

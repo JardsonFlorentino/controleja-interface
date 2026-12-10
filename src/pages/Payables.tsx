@@ -30,16 +30,19 @@ import { TransactionType } from "../types/transactions";
 import { formatCurrencyWithPrivacy, formatDate } from "../utils/formatter";
 
 type PaymentAction =
-  | { kind: "invoice"; id: string }
+  | { kind: "invoice"; id: string; key: string; month: number; year: number }
   | { kind: "transaction"; id: string };
 
 interface CardInvoiceGroup {
   card: NonNullable<Transaction["creditCard"]>;
   transactions: Transaction[];
+  month: number;
+  year: number;
 }
 
 type PayablePaymentMethod = Exclude<PaymentMethod, "credit_card">;
 type RecurrenceMode = "once" | "fixed" | "custom";
+type PayablesView = "all" | "monthly";
 const recurrenceModes: RecurrenceMode[] = ["once", "fixed", "custom"];
 
 interface NewPayableForm {
@@ -79,33 +82,42 @@ const paymentMethodLabels: Record<PaymentMethod, string> = {
   boleto: "Boleto",
 };
 
+const getDatePeriod = (
+  date: string | Date | null | undefined,
+): { month: number; year: number } | null => {
+  if (!date) return null;
+
+  if (typeof date === "string") {
+    const isoDate = /^(\d{4})-(\d{2})/.exec(date);
+    if (isoDate) {
+      return { year: Number(isoDate[1]), month: Number(isoDate[2]) };
+    }
+  }
+
+  const parsedDate = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return null;
+
+  return { year: parsedDate.getFullYear(), month: parsedDate.getMonth() + 1 };
+};
+
 const isInSelectedMonth = (
   date: string | Date | null | undefined,
   month: number,
   year: number,
 ): boolean => {
-  if (!date) return false;
-
-  if (typeof date === "string") {
-    const isoDate = /^(\d{4})-(\d{2})/.exec(date);
-    if (isoDate) {
-      return Number(isoDate[1]) === year && Number(isoDate[2]) === month;
-    }
-  }
-
-  const parsedDate = date instanceof Date ? date : new Date(date);
-  return (
-    !Number.isNaN(parsedDate.getTime()) &&
-    parsedDate.getFullYear() === year &&
-    parsedDate.getMonth() + 1 === month
-  );
+  const period = getDatePeriod(date);
+  return period?.month === month && period.year === year;
 };
+
+const getPaymentActionId = (action: PaymentAction): string =>
+  action.kind === "invoice" ? action.key : action.id;
 
 const Payables = () => {
   const { hideValues } = usePrivacy();
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
+  const [view, setView] = useState<PayablesView>("all");
   const [pendingTransactions, setPendingTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -163,7 +175,8 @@ const Payables = () => {
           (transaction) =>
             transaction.type === TransactionType.EXPENSE &&
             transaction.status === "pending" &&
-            isInSelectedMonth(transaction.dueDate ?? transaction.date, month, year),
+            (view === "all" ||
+              isInSelectedMonth(transaction.dueDate ?? transaction.date, month, year)),
         ),
       );
     } catch (loadError) {
@@ -172,7 +185,7 @@ const Payables = () => {
     } finally {
       setLoading(false);
     }
-  }, [month, year]);
+  }, [month, view, year]);
 
   useEffect(() => {
     void loadPayables();
@@ -184,19 +197,25 @@ const Payables = () => {
     pendingTransactions.forEach((transaction) => {
       if (transaction.paymentMethod !== "credit_card" || !transaction.creditCard) return;
 
-      const group = groups.get(transaction.creditCard.id);
+      const period = getDatePeriod(transaction.dueDate ?? transaction.date) ?? {
+        month,
+        year,
+      };
+      const groupKey = `${transaction.creditCard.id}-${period.year}-${period.month}`;
+      const group = groups.get(groupKey);
       if (group) {
         group.transactions.push(transaction);
       } else {
-        groups.set(transaction.creditCard.id, {
+        groups.set(groupKey, {
           card: transaction.creditCard,
           transactions: [transaction],
+          ...period,
         });
       }
     });
 
     return Array.from(groups.entries());
-  }, [pendingTransactions]);
+  }, [month, pendingTransactions, year]);
 
   const cardTransactionIds = new Set(
     cardGroups.flatMap(([, group]) => group.transactions.map((transaction) => transaction.id)),
@@ -229,11 +248,11 @@ const Payables = () => {
     action: PaymentAction,
     bankAccountId?: string,
   ): Promise<void> => {
-    const actionId = action.id;
+    const actionId = getPaymentActionId(action);
     try {
       setPayingId(actionId);
       if (action.kind === "invoice") {
-        await payCardInvoice(action.id, month, year, bankAccountId);
+        await payCardInvoice(action.id, action.month, action.year, bankAccountId);
         toast.success("Fatura paga com sucesso.");
         await loadPayables();
       } else {
@@ -293,9 +312,18 @@ const Payables = () => {
       return;
     }
 
+    const dueDate = `${newPayableForm.dueDate}T12:00:00.000Z`;
+    const dueDateValue = new Date(dueDate);
+    if (Number.isNaN(dueDateValue.getTime())) {
+      toast.error("Informe uma data de vencimento válida.");
+      return;
+    }
+
+    const dueMonth = dueDateValue.getUTCMonth() + 1;
+    const dueYear = dueDateValue.getUTCFullYear();
+
     try {
       setNewPayableSaving(true);
-      const dueDate = `${newPayableForm.dueDate}T12:00:00.000Z`;
       await createTransaction({
         description: newPayableForm.description.trim(),
         amount,
@@ -311,10 +339,14 @@ const Payables = () => {
         repeatMonths,
       });
 
-      toast.success("Conta a pagar cadastrada com sucesso.");
+      toast.success("Conta cadastrada. Exibindo o período do vencimento.");
+      setMonth(dueMonth);
+      setYear(dueYear);
       setNewPayableOpen(false);
       setNewPayableForm(initialNewPayableForm);
-      await loadPayables();
+      if (month === dueMonth && year === dueYear) {
+        await loadPayables();
+      }
     } catch (createError) {
       console.error(createError);
       toast.error("Não foi possível cadastrar a conta a pagar.");
@@ -329,7 +361,7 @@ const Payables = () => {
         <div>
           <h1 className="text-2xl font-bold">Contas a Pagar</h1>
           <p className="mt-1 text-sm text-gray-400">
-            Acompanhe contas avulsas e faturas com vencimento no período.
+            Visualize todas as contas pendentes ou filtre pelo mês de vencimento.
           </p>
         </div>
         <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row md:items-center">
@@ -341,12 +373,42 @@ const Payables = () => {
             <Plus className="mr-2 h-4 w-4" />
             Nova Conta a Pagar
           </Button>
-          <MonthYearSelect
-            month={month}
-            year={year}
-            onMonthChange={setMonth}
-            onYearChange={setYear}
-          />
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            <div
+              role="group"
+              aria-label="Filtrar contas a pagar"
+              className="flex rounded-xl border border-gray-700 bg-gray-900 p-1"
+            >
+              {(
+                [
+                  { value: "all", label: "Todas" },
+                  { value: "monthly", label: "Mês a mês" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={view === option.value}
+                  onClick={() => setView(option.value)}
+                  className={`flex-1 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${
+                    view === option.value
+                      ? "bg-primary-500/15 text-primary-300"
+                      : "text-gray-400 hover:text-gray-100"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {view === "monthly" && (
+              <MonthYearSelect
+                month={month}
+                year={year}
+                onMonthChange={setMonth}
+                onYearChange={setYear}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -383,7 +445,9 @@ const Payables = () => {
         </div>
       ) : pendingTransactions.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-700 p-10 text-center text-gray-400">
-          Nenhuma conta pendente com vencimento neste período.
+          {view === "all"
+            ? "Nenhuma conta pendente cadastrada."
+            : "Nenhuma conta pendente com vencimento neste período."}
         </div>
       ) : (
         <div className="space-y-6">
@@ -391,26 +455,31 @@ const Payables = () => {
             <section>
               <h2 className="mb-3 text-lg font-semibold">Faturas de Cartão</h2>
               <div className="space-y-3">
-                {cardGroups.map(([cardId, group]) => {
-                  const expanded = expandedCards.has(cardId);
+                {cardGroups.map(([groupKey, group]) => {
+                  const expanded = expandedCards.has(groupKey);
                   const invoiceTotal = group.transactions.reduce(
                     (total, transaction) => total + transaction.amount,
                     0,
                   );
 
                   return (
-                    <Card key={cardId} className="space-y-4">
+                    <Card key={groupKey} className="space-y-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <button
                           type="button"
                           className="flex min-w-0 items-center gap-3 text-left"
                           aria-expanded={expanded}
-                          onClick={() => toggleCard(cardId)}
+                          onClick={() => toggleCard(groupKey)}
                         >
                           <CreditCardBadge card={group.card} />
                           <span className="font-semibold">
                             {formatCurrencyWithPrivacy(invoiceTotal, hideValues)}
                           </span>
+                          {view === "all" && (
+                            <span className="rounded-full bg-gray-800 px-2.5 py-1 text-xs text-gray-300">
+                              {String(group.month).padStart(2, "0")}/{group.year}
+                            </span>
+                          )}
                           <ChevronDown
                             className={`h-4 w-4 text-gray-400 transition-transform ${
                               expanded ? "rotate-180" : ""
@@ -420,8 +489,16 @@ const Payables = () => {
                         <Button
                           type="button"
                           variant="success"
-                          isLoading={payingId === cardId}
-                          onClick={() => startPayment({ kind: "invoice", id: cardId })}
+                          isLoading={payingId === groupKey}
+                          onClick={() =>
+                            startPayment({
+                              kind: "invoice",
+                              id: group.card.id,
+                              key: groupKey,
+                              month: group.month,
+                              year: group.year,
+                            })
+                          }
                         >
                           Pagar Fatura
                         </Button>
@@ -546,7 +623,7 @@ const Payables = () => {
               <Button
                 type="button"
                 variant="success"
-                isLoading={payingId === paymentAction.id}
+                isLoading={payingId === getPaymentActionId(paymentAction)}
                 onClick={confirmPayment}
               >
                 Confirmar pagamento
