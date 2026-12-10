@@ -2,11 +2,14 @@ import {
   CalendarClock,
   ChevronDown,
   CreditCard,
+  Pencil,
   Plus,
   ReceiptText,
+  Trash2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { toast } from "react-toastify";
 import Button from "../components/Button";
 import Card from "../components/Card";
@@ -20,6 +23,7 @@ import { getCategories } from "../services/categoryService";
 import { payCardInvoice } from "../services/creditCardService";
 import {
   createTransaction,
+  deleteTransaction,
   getTransactions,
   payTransaction,
 } from "../services/transactionService";
@@ -38,6 +42,11 @@ interface CardInvoiceGroup {
   transactions: Transaction[];
   month: number;
   year: number;
+}
+
+interface StandalonePayableGroup {
+  key: string;
+  transactions: Transaction[];
 }
 
 type PayablePaymentMethod = Exclude<PaymentMethod, "credit_card">;
@@ -112,6 +121,20 @@ const isInSelectedMonth = (
 const getPaymentActionId = (action: PaymentAction): string =>
   action.kind === "invoice" ? action.key : action.id;
 
+const normalizeDescription = (description: string): string =>
+  description
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+
+const getDueTimestamp = (transaction: Transaction): number => {
+  const date = transaction.dueDate ?? transaction.date;
+  const timestamp = date instanceof Date ? date.getTime() : new Date(date).getTime();
+  return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp;
+};
+
 const Payables = () => {
   const { hideValues } = usePrivacy();
   const now = new Date();
@@ -123,6 +146,12 @@ const Payables = () => {
   const [error, setError] = useState("");
   const [payingId, setPayingId] = useState<string | null>(null);
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
+  const [expandedPayableGroups, setExpandedPayableGroups] = useState<Set<string>>(
+    new Set(),
+  );
+  const [transactionToDelete, setTransactionToDelete] =
+    useState<Transaction | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [paymentAction, setPaymentAction] = useState<PaymentAction | null>(null);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
@@ -223,6 +252,29 @@ const Payables = () => {
   const standaloneTransactions = pendingTransactions.filter(
     (transaction) => !cardTransactionIds.has(transaction.id),
   );
+  const standaloneGroups = useMemo(() => {
+    const groups = new Map<string, Transaction[]>();
+
+    standaloneTransactions.forEach((transaction) => {
+      const key = `${transaction.categoryId}:${normalizeDescription(
+        transaction.description,
+      )}`;
+      const group = groups.get(key);
+      if (group) group.push(transaction);
+      else groups.set(key, [transaction]);
+    });
+
+    return Array.from(groups, ([key, transactions]): StandalonePayableGroup => ({
+      key,
+      transactions: transactions.sort(
+        (first, second) => getDueTimestamp(first) - getDueTimestamp(second),
+      ),
+    })).sort(
+      (first, second) =>
+        getDueTimestamp(first.transactions[0]) -
+        getDueTimestamp(second.transactions[0]),
+    );
+  }, [standaloneTransactions]);
 
   const totalCardInvoices = cardGroups.reduce(
     (total, [, group]) =>
@@ -242,6 +294,35 @@ const Payables = () => {
       else next.add(cardId);
       return next;
     });
+  };
+
+  const togglePayableGroup = (groupKey: string): void => {
+    setExpandedPayableGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
+
+  const handleDeleteTransaction = async (): Promise<void> => {
+    if (!transactionToDelete) return;
+
+    const transaction = transactionToDelete;
+    try {
+      setDeletingId(transaction.id);
+      await deleteTransaction(transaction.id);
+      setPendingTransactions((current) =>
+        current.filter((item) => item.id !== transaction.id),
+      );
+      setTransactionToDelete(null);
+      toast.success("Lançamento removido com sucesso.");
+    } catch (deleteError) {
+      console.error(deleteError);
+      toast.error("Não foi possível remover este lançamento.");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const completePayment = async (
@@ -509,7 +590,7 @@ const Payables = () => {
                           {group.transactions.map((transaction) => (
                             <div
                               key={transaction.id}
-                              className="flex flex-wrap items-center justify-between gap-2 py-3"
+                              className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                               <div>
                                 <p className="font-medium">{transaction.description}</p>
@@ -520,9 +601,28 @@ const Payables = () => {
                                     : ""}
                                 </p>
                               </div>
-                              <span className="font-semibold text-red-300">
-                                {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
-                              </span>
+                              <div className="flex items-center justify-between gap-3 sm:justify-end">
+                                <span className="font-semibold text-red-300">
+                                    {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
+                                </span>
+                                <Link
+                                    to={`/transacoes/editar/${transaction.id}`}
+                                    aria-label={`Editar ${transaction.description}`}
+                                    title="Editar lançamento"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-gray-300 transition-colors hover:border-primary-500/50 hover:bg-primary-500/10 hover:text-primary-300"
+                                >
+                                    <Pencil className="h-4 w-4" />
+                                </Link>
+                                <button
+                                    type="button"
+                                    aria-label={`Excluir ${transaction.description}`}
+                                    title="Excluir lançamento"
+                                    onClick={() => setTransactionToDelete(transaction)}
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-red-400 transition-colors hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300"
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -538,36 +638,121 @@ const Payables = () => {
             <section>
               <h2 className="mb-3 text-lg font-semibold">Contas Avulsas</h2>
               <div className="space-y-3">
-                {standaloneTransactions.map((transaction) => (
-                  <Card
-                    key={transaction.id}
-                    className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="font-medium">{transaction.description}</p>
-                      <p className="text-xs text-gray-400">
-                        Vencimento: {transaction.dueDate ? formatDate(transaction.dueDate) : "—"}
-                        {" • "}
-                        {paymentMethodLabels[transaction.paymentMethod] ?? "Não informado"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="font-semibold text-amber-300">
-                        {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
+                {standaloneGroups.map((group) => {
+                  const firstTransaction = group.transactions[0];
+                  const groupTotal = group.transactions.reduce(
+                    (total, transaction) => total + transaction.amount,
+                    0,
+                  );
+                  const expanded =
+                    group.transactions.length === 1 ||
+                    expandedPayableGroups.has(group.key);
+                  const groupHeader = (
+                    <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: firstTransaction.category.color }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">
+                          {firstTransaction.description}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-400">
+                          {firstTransaction.category.name} ·{" "}
+                          {group.transactions.length}{" "}
+                          {group.transactions.length === 1 ? "vencimento" : "vencimentos"}
+                        </p>
+                      </div>
+                      <span className="ml-auto whitespace-nowrap font-semibold text-amber-300">
+                        {formatCurrencyWithPrivacy(groupTotal, hideValues)}
                       </span>
-                      <Button
-                        type="button"
-                        variant="success"
-                        isLoading={payingId === transaction.id}
-                        onClick={() =>
-                          startPayment({ kind: "transaction", id: transaction.id })
-                        }
-                      >
-                        Pagar
-                      </Button>
                     </div>
-                  </Card>
-                ))}
+                  );
+
+                  return (
+                    <Card key={group.key} className="space-y-3">
+                      {group.transactions.length > 1 ? (
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-3 text-left"
+                          aria-expanded={expanded}
+                          onClick={() => togglePayableGroup(group.key)}
+                        >
+                          {groupHeader}
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${
+                              expanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                      ) : (
+                        groupHeader
+                      )}
+
+                      {expanded && (
+                        <div className="divide-y divide-gray-700 border-t border-gray-700">
+                          {group.transactions.map((transaction) => (
+                            <div
+                              key={transaction.id}
+                              className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div>
+                                <p className="text-sm text-gray-300">
+                                  Vencimento:{" "}
+                                  {formatDate(transaction.dueDate ?? transaction.date)}
+                                </p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                  {paymentMethodLabels[transaction.paymentMethod] ??
+                                    "Não informado"}
+                                </p>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                                <span className="mr-2 font-semibold text-amber-300">
+                                  {formatCurrencyWithPrivacy(
+                                    transaction.amount,
+                                    hideValues,
+                                  )}
+                                </span>
+                                <Link
+                                  to={`/transacoes/editar/${transaction.id}`}
+                                  aria-label={`Editar ${transaction.description}`}
+                                  title="Editar lançamento"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-gray-300 transition-colors hover:border-primary-500/50 hover:bg-primary-500/10 hover:text-primary-300"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Link>
+                                <Button
+                                  type="button"
+                                  variant="success"
+                                  className="px-3 py-2 text-xs"
+                                  isLoading={payingId === transaction.id}
+                                  onClick={() =>
+                                    startPayment({
+                                      kind: "transaction",
+                                      id: transaction.id,
+                                    })
+                                  }
+                                >
+                                  Pagar
+                                </Button>
+                                <button
+                                  type="button"
+                                  aria-label={`Excluir ${transaction.description}`}
+                                  title="Excluir lançamento"
+                                  onClick={() => setTransactionToDelete(transaction)}
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-700 text-red-400 transition-colors hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -627,6 +812,60 @@ const Payables = () => {
                 onClick={confirmPayment}
               >
                 Confirmar pagamento
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {transactionToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deletingId) {
+              setTransactionToDelete(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-payable-title"
+            className="w-full max-w-md rounded-2xl border border-gray-700 bg-gray-900 p-6 shadow-2xl"
+          >
+            <h2 id="delete-payable-title" className="text-xl font-semibold">
+              Excluir lançamento?
+            </h2>
+            <p className="mt-2 text-sm text-gray-400">
+              Somente este vencimento será removido. Os demais lançamentos do grupo
+              permanecerão.
+            </p>
+            <div className="mt-4 rounded-xl border border-gray-700 bg-gray-950/60 p-4">
+              <p className="font-medium">{transactionToDelete.description}</p>
+              <p className="mt-1 text-sm text-gray-400">
+                Vencimento:{" "}
+                {formatDate(transactionToDelete.dueDate ?? transactionToDelete.date)}
+                {" · "}
+                {formatCurrencyWithPrivacy(transactionToDelete.amount, hideValues)}
+              </p>
+            </div>
+            <div className="mt-5 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={Boolean(deletingId)}
+                onClick={() => setTransactionToDelete(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                isLoading={deletingId === transactionToDelete.id}
+                onClick={() => void handleDeleteTransaction()}
+              >
+                Excluir
               </Button>
             </div>
           </section>
