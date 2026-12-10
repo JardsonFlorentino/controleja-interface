@@ -1,4 +1,11 @@
-import type { CreateTransactionDTO, MonthlyItem, Transaction, TransactionFilter, TransactionSummary } from "../types/transactions";
+import type {
+  CreateTransactionDTO,
+  MonthlyItem,
+  Transaction,
+  TransactionFilter,
+  TransactionSummary,
+  UpdateTransactionDTO,
+} from "../types/transactions";
 import { api } from "./api";
 
 
@@ -18,8 +25,12 @@ export const getTransactionsSummary = async ( month: number, year: number): Prom
     return response.data;
 }
 
-export const getTransactionsMonthly = async ( month: number, year: number, months?: number): Promise<{history: MonthlyItem[]}> => {
-    const response = await api.get("/transactions/historical", {
+export const getHistoricalTransactions = async (
+  month: number,
+  year: number,
+  months?: number,
+): Promise<{ history: MonthlyItem[] }> => {
+    const response = await api.get<{ history: MonthlyItem[] }>("/transactions/historical", {
         params: { month, year, months },
     });
     return response.data;
@@ -29,10 +40,25 @@ export const deleteTransaction = async (id: string): Promise<void> => {
     await api.delete(`/transactions/${id}`);
 }
 
+export const payTransaction = async (
+    id: string,
+    bankAccountId?: string,
+): Promise<void> => {
+    await api.patch(`/transactions/${id}/pay`, bankAccountId ? { bankAccountId } : {});
+}
+
 export const createTransaction = async (
   transactionData: CreateTransactionDTO,
 ): Promise<Transaction> => {
   const response = await api.post<Transaction>("/transactions", transactionData);
 
+  return response.data;
+};
+
+export const updateTransaction = async (
+  id: string,
+  transactionData: UpdateTransactionDTO,
+): Promise<Transaction> => {
+  const response = await api.put<Transaction>(`/transactions/${id}`, transactionData);
   return response.data;
 };

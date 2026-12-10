@@ -53,6 +53,34 @@ O projeto foi desenvolvido como parte do curso Full Stack do DevClub, com foco e
 - Tema escuro moderno
 - Interface otimizada para desktop e uso em notebooks
 
+✅ Gestão financeira:
+
+- Cartões de crédito, faturas e contas a pagar
+- Contas bancárias, saldos e transferências
+- Edição de transações, recorrência mensal e ocultação de valores
+
+## Contrato da API usado pelo frontend
+
+Cartões:
+
+- `GET /credit-cards` retorna `limit`, `initialUsedLimit`, `usedLimit`, `availableLimit`, `closingDay` e `dueDay`, além de `id`, `name`, `lastDigits` (4 dígitos), `brand` e `color`.
+- `POST /credit-cards` e `PUT /credit-cards/:id` aceitam `brand` (`visa`, `mastercard`, `elo`, `amex`, `hipercard`, `other`) e `availableLimit` opcional; o frontend usa `visa` quando a bandeira não é informada.
+- `DELETE /credit-cards/:id`.
+- `PATCH /credit-cards/:id/pay-invoice` recebe `{ month, year, bankAccountId? }`.
+
+Contas e transferências:
+
+- `GET /bank-accounts`, `POST /bank-accounts`, `PUT /bank-accounts/:id` e `DELETE /bank-accounts/:id` gerenciam contas e retornam `currentBalance`.
+- `POST /bank-accounts/transfer` recebe `{ bankAccountId, destinationBankAccountId, amount, date, description? }`.
+
+Transações:
+
+- `GET /transactions` aceita filtros de período e `bankAccountId`, e retorna `bankAccount`/`destinationBankAccount` quando aplicável. `GET /transactions/summary` inclui `pendingExpenses`, `projectedBalance` e `totalBankBalance`.
+- `POST /transactions` aceita `paymentMethod`, `status`, `dueDate`, `creditCardId`, `bankAccountId`, `installments` e `repeatMonths`. Para recorrência mensal, o backend cria os lançamentos e retorna `currentInstallment` e `installments`.
+- `PUT /transactions/:id` atualiza descrição, valor, datas, categoria, pagamento, conta/cartão e status. Também há `DELETE /transactions/:id` e `PATCH /transactions/:id/pay`. A baixa envia `{ bankAccountId }` quando há conta escolhida, ou `{}` para pagar sem vínculo.
+
+O frontend assume que os endpoints autenticados respeitam esses contratos.
+
 
 ## 🛠️ Stack Tecnológica (Frontend)
 React 19.x – Biblioteca para construção da interface

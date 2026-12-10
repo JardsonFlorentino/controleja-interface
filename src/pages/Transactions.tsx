@@ -1,16 +1,36 @@
-import { AlertCircle, ArrowDown, ArrowUp, Plus, Search, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowRightLeft,
+  ArrowUp,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Link } from "react-router";
 import MonthYearSelect from "../components/MonthYearSelect";
 import { useCallback, useEffect, useState } from "react";
 import Input from "../components/Input";
 import Card from "../components/Card";
 import { TransactionType, type Transaction } from "../types/transactions";
-import { deleteTransaction, getTransactions } from "../services/transactionService";
+import { deleteTransaction, getTransactions, payTransaction } from "../services/transactionService";
 import Button from "../components/Button";
-import { formatCurrency, formatDate } from "../utils/formatter";
+import { formatCurrencyWithPrivacy, formatDate } from "../utils/formatter";
 import { toast } from "react-toastify";
+import CreditCardBadge from "../components/CreditCardBadge";
+import { usePrivacy } from "../context/usePrivacy";
+
+const paymentMethodLabels: Record<string, string> = {
+  cash: "Dinheiro",
+  pix: "Pix",
+  debit: "Débito",
+  credit_card: "Cartão de Crédito",
+  boleto: "Boleto",
+};
 
 const Transactions = () => {
+  const { hideValues } = usePrivacy();
   const currentDate = new Date();
   const [year, setYear] = useState<number>(currentDate.getFullYear());
   const [month, setMonth] = useState<number>(currentDate.getMonth() + 1);  
@@ -18,6 +38,7 @@ const Transactions = () => {
   const [error, setError] = useState<string>("");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [deletingId, setDeletingId] = useState<string>("");
+  const [payingId, setPayingId] = useState<string>("");
   const [searchText, setSearchText] = useState<string>("");
   const [filteredTransactions, setFilteredTransactions] = useState<Transaction[]>([]);
 
@@ -42,6 +63,7 @@ const Transactions = () => {
         await deleteTransaction(id);
         toast.success("Transação deletada com sucesso!");
         setTransactions((prev) => prev.filter((t) => t.id !== id));
+        setFilteredTransactions((prev) => prev.filter((t) => t.id !== id));
 
       } catch (error) {
         console.error(error);
@@ -51,12 +73,35 @@ const Transactions = () => {
       }
     }
 
+  const handlePay = async (id: string): Promise<void> => {
+    try {
+      setPayingId(id);
+      await payTransaction(id);
+      setTransactions((current) =>
+        current.map((transaction) =>
+          transaction.id === id ? { ...transaction, status: "paid" } : transaction,
+        ),
+      );
+      setFilteredTransactions((current) =>
+        current.map((transaction) =>
+          transaction.id === id ? { ...transaction, status: "paid" } : transaction,
+        ),
+      );
+      toast.success("Transação marcada como paga.");
+    } catch (error) {
+      console.error(error);
+      toast.error("Não foi possível marcar a transação como paga.");
+    } finally {
+      setPayingId("");
+    }
+  };
+
   useEffect(() => {   
     
     fetchTransactions();
   }, [fetchTransactions]);
 
-  const handleSearchchange = (e: React.ChangeEvent<HTMLInputElement>):void => {
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>):void => {
     setSearchText(e.target.value);    
     setFilteredTransactions(
       transactions.filter((transactions) => 
@@ -86,7 +131,7 @@ const Transactions = () => {
           placeholder="Buscar transações..."
           icon={<Search className="w-4 h-4" />}
           fullWidth
-          onChange={handleSearchchange}
+          onChange={handleSearchChange}
           value={searchText}        
           />           
         </Card>
@@ -101,7 +146,7 @@ const Transactions = () => {
                 <p>{error}</p>
                 <Button onClick={fetchTransactions} className="mx-auto mt-6"> Tentar Novamente</Button>
               </div>
-          ): transactions.length === 0 ? (
+          ): filteredTransactions.length === 0 ? (
             <div className="text-center py-12">
               <p className="text-gray-500 mb-4">Nenhuma Transação Encontrada</p>
         <Link to="/transacoes/nova"
@@ -151,6 +196,45 @@ const Transactions = () => {
                                {transaction.description}
                              </span>
                           </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {transaction.isTransfer ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-1 text-xs text-blue-300">
+                                <ArrowRightLeft className="h-3 w-3" />
+                                {transaction.bankAccount?.name ?? "Origem"} →{" "}
+                                {transaction.destinationBankAccount?.name ?? "Destino"}
+                              </span>
+                            ) : transaction.paymentMethod === "credit_card" && transaction.creditCard ? (
+                              <CreditCardBadge card={transaction.creditCard} />
+                            ) : transaction.paymentMethod ? (
+                              <span className="rounded-full bg-gray-800 px-2.5 py-1 text-xs text-gray-300">
+                                {paymentMethodLabels[transaction.paymentMethod] ?? transaction.paymentMethod}
+                              </span>
+                            ) : null}
+                            {!transaction.isTransfer && transaction.bankAccount && (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-800 px-2.5 py-1 text-xs text-gray-300">
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: transaction.bankAccount.color }}
+                                  aria-hidden="true"
+                                />
+                                {transaction.bankAccount.name}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs ${
+                                transaction.status === "pending"
+                                  ? "bg-amber-500/10 text-amber-300"
+                                  : "bg-green-500/10 text-green-300"
+                              }`}
+                            >
+                              {transaction.status === "pending" ? "A Pagar" : "Pago"}
+                            </span>
+                            {transaction.currentInstallment && transaction.installments && (
+                              <span className="rounded-full bg-primary-500/10 px-2.5 py-1 text-xs text-primary-300">
+                                {transaction.currentInstallment}/{transaction.installments}
+                              </span>
+                            )}
+                          </div>
 
                         </td>
 
@@ -160,7 +244,11 @@ const Transactions = () => {
 
                         <td className="px-3 py-4 whitespace-nowrap font-medium"> 
                           <div className="flex items-center">
-                            <div className="w-2 h-2 rounded-full mr-2" style={{ "--category-color": transaction.category.color } as React.CSSProperties} />
+                            <div
+                              className="category-dot mr-2 h-2 w-2 rounded-full"
+                              style={{ backgroundColor: transaction.category.color }}
+                              aria-hidden="true"
+                            />
 
                             <span className="text-sm font-medium text-gray-400">
                               {transaction.category.name}
@@ -171,11 +259,33 @@ const Transactions = () => {
 
                         <td className="px-3 py-4 whitespace-nowrap">
                           <span className={`${transaction.type === TransactionType.INCOME ? "text-primary-500" : "text-red-500"}`}>
-                            {formatCurrency(transaction.amount)}
+                            {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
                             </span>
                         </td>
 
                         <td className="px-3 py-4 whitespace-nowrap cursor-pointer">
+                          {!transaction.isTransfer && (
+                            <Link
+                              to={`/transacoes/editar/${transaction.id}`}
+                              aria-label={`Editar ${transaction.description}`}
+                              title="Editar transação"
+                              className="mr-2 inline-flex rounded-full p-1 text-gray-300 hover:bg-gray-700 hover:text-primary-300"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Link>
+                          )}
+                          {transaction.type === TransactionType.EXPENSE &&
+                            transaction.status === "pending" && (
+                              <Button
+                                type="button"
+                                variant="success"
+                                className="mr-2 px-3 py-1.5 text-xs"
+                                isLoading={payingId === transaction.id}
+                                onClick={() => void handlePay(transaction.id)}
+                              >
+                                Pagar
+                              </Button>
+                            )}
                           <button
                             type="button"
                             onClick={() => handleDelete(transaction.id)}

@@ -27,14 +27,14 @@ const Button = ({
     danger: "bg-red-500  font-semibold text-[#051626]   hover:brightness-90",
   };
 
-  const renderLoanding = () => (
+  const renderLoading = () => (
     <div className="flex justify-center items-center">
       <svg
         className="animate-spin -ml-1 mr-2 h-4 w-4 text-current"
         fill="none"
         viewBox="0 0 24 24"
       >
-        <title>Loanding spinner</title>
+        <title>Loading</title>
         <circle
           className="opacity-25"
           cx="12"
@@ -57,7 +57,7 @@ const Button = ({
     
         <button 
         type="button" 
-        className={`cursor-pointer px-5 py-2.5 rounded-xl font-medium transition-all flex items-center juastify-center
+        className={`cursor-pointer px-5 py-2.5 rounded-xl font-medium transition-all flex items-center justify-center
              ${variantClasses[variant]} 
              ${isLoading || disabled ? "opacity-70 cursor-not-allowed" : ""}
              ${className}
@@ -66,7 +66,7 @@ const Button = ({
              disabled={isLoading || disabled}
              {...rest}
         >
-            { isLoading ? renderLoanding() : children}
+            { isLoading ? renderLoading() : children}
         </button>  
   )
 }

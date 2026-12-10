@@ -1,0 +1,771 @@
+import {
+  CalendarClock,
+  ChevronDown,
+  CreditCard,
+  Plus,
+  ReceiptText,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { toast } from "react-toastify";
+import Button from "../components/Button";
+import Card from "../components/Card";
+import CreditCardBadge from "../components/CreditCardBadge";
+import Input from "../components/Input";
+import MonthYearSelect from "../components/MonthYearSelect";
+import Select from "../components/Select";
+import { usePrivacy } from "../context/usePrivacy";
+import { getBankAccounts } from "../services/bankAccountService";
+import { getCategories } from "../services/categoryService";
+import { payCardInvoice } from "../services/creditCardService";
+import {
+  createTransaction,
+  getTransactions,
+  payTransaction,
+} from "../services/transactionService";
+import type { BankAccount } from "../types/bankAccount";
+import type { Category } from "../types/category";
+import type { PaymentMethod, Transaction } from "../types/transactions";
+import { TransactionType } from "../types/transactions";
+import { formatCurrencyWithPrivacy, formatDate } from "../utils/formatter";
+
+type PaymentAction =
+  | { kind: "invoice"; id: string }
+  | { kind: "transaction"; id: string };
+
+interface CardInvoiceGroup {
+  card: NonNullable<Transaction["creditCard"]>;
+  transactions: Transaction[];
+}
+
+type PayablePaymentMethod = Exclude<PaymentMethod, "credit_card">;
+type RecurrenceMode = "once" | "fixed" | "custom";
+const recurrenceModes: RecurrenceMode[] = ["once", "fixed", "custom"];
+
+interface NewPayableForm {
+  description: string;
+  amount: string;
+  categoryId: string;
+  paymentMethod: PayablePaymentMethod;
+  dueDate: string;
+  bankAccountId: string;
+  recurrenceMode: RecurrenceMode;
+  customRepeatMonths: string;
+}
+
+const initialNewPayableForm: NewPayableForm = {
+  description: "",
+  amount: "",
+  categoryId: "",
+  paymentMethod: "boleto",
+  dueDate: "",
+  bankAccountId: "",
+  recurrenceMode: "once",
+  customRepeatMonths: "2",
+};
+
+const payablePaymentMethods: { value: PayablePaymentMethod; label: string }[] = [
+  { value: "boleto", label: "Boleto" },
+  { value: "pix", label: "Pix" },
+  { value: "debit", label: "Débito" },
+  { value: "cash", label: "Dinheiro" },
+];
+
+const paymentMethodLabels: Record<PaymentMethod, string> = {
+  cash: "Dinheiro",
+  pix: "Pix",
+  debit: "Débito",
+  credit_card: "Cartão de Crédito",
+  boleto: "Boleto",
+};
+
+const isInSelectedMonth = (
+  date: string | Date | null | undefined,
+  month: number,
+  year: number,
+): boolean => {
+  if (!date) return false;
+
+  if (typeof date === "string") {
+    const isoDate = /^(\d{4})-(\d{2})/.exec(date);
+    if (isoDate) {
+      return Number(isoDate[1]) === year && Number(isoDate[2]) === month;
+    }
+  }
+
+  const parsedDate = date instanceof Date ? date : new Date(date);
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.getFullYear() === year &&
+    parsedDate.getMonth() + 1 === month
+  );
+};
+
+const Payables = () => {
+  const { hideValues } = usePrivacy();
+  const now = new Date();
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
+  const [pendingTransactions, setPendingTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [paymentAction, setPaymentAction] = useState<PaymentAction | null>(null);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
+  const [expenseCategories, setExpenseCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(false);
+  const [newPayableOpen, setNewPayableOpen] = useState(false);
+  const [newPayableSaving, setNewPayableSaving] = useState(false);
+  const [newPayableForm, setNewPayableForm] = useState<NewPayableForm>(
+    initialNewPayableForm,
+  );
+
+  useEffect(() => {
+    getBankAccounts()
+      .then(setBankAccounts)
+      .catch((accountError: unknown) => {
+        console.error(accountError);
+        toast.error("Não foi possível carregar as contas bancárias.");
+      });
+  }, []);
+
+  const loadExpenseCategories = useCallback(async (): Promise<void> => {
+    try {
+      setCategoriesLoading(true);
+      setCategoriesError(false);
+      const categories = await getCategories();
+      setExpenseCategories(
+        categories.filter((category) => category.type === TransactionType.EXPENSE),
+      );
+    } catch (categoriesError) {
+      console.error(categoriesError);
+      setCategoriesError(true);
+      toast.error("Não foi possível carregar as categorias de despesa.");
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadExpenseCategories();
+  }, [loadExpenseCategories]);
+
+  const loadPayables = useCallback(async (): Promise<void> => {
+    try {
+      setLoading(true);
+      setError("");
+      const transactions = await getTransactions({ status: "pending" });
+      setPendingTransactions(
+        transactions.filter(
+          (transaction) =>
+            transaction.type === TransactionType.EXPENSE &&
+            transaction.status === "pending" &&
+            isInSelectedMonth(transaction.dueDate ?? transaction.date, month, year),
+        ),
+      );
+    } catch (loadError) {
+      console.error(loadError);
+      setError("Não foi possível carregar as contas a pagar.");
+    } finally {
+      setLoading(false);
+    }
+  }, [month, year]);
+
+  useEffect(() => {
+    void loadPayables();
+  }, [loadPayables]);
+
+  const cardGroups = useMemo(() => {
+    const groups = new Map<string, CardInvoiceGroup>();
+
+    pendingTransactions.forEach((transaction) => {
+      if (transaction.paymentMethod !== "credit_card" || !transaction.creditCard) return;
+
+      const group = groups.get(transaction.creditCard.id);
+      if (group) {
+        group.transactions.push(transaction);
+      } else {
+        groups.set(transaction.creditCard.id, {
+          card: transaction.creditCard,
+          transactions: [transaction],
+        });
+      }
+    });
+
+    return Array.from(groups.entries());
+  }, [pendingTransactions]);
+
+  const cardTransactionIds = new Set(
+    cardGroups.flatMap(([, group]) => group.transactions.map((transaction) => transaction.id)),
+  );
+  const standaloneTransactions = pendingTransactions.filter(
+    (transaction) => !cardTransactionIds.has(transaction.id),
+  );
+
+  const totalCardInvoices = cardGroups.reduce(
+    (total, [, group]) =>
+      total + group.transactions.reduce((sum, transaction) => sum + transaction.amount, 0),
+    0,
+  );
+  const totalStandalone = standaloneTransactions.reduce(
+    (total, transaction) => total + transaction.amount,
+    0,
+  );
+  const totalPending = totalCardInvoices + totalStandalone;
+
+  const toggleCard = (cardId: string): void => {
+    setExpandedCards((current) => {
+      const next = new Set(current);
+      if (next.has(cardId)) next.delete(cardId);
+      else next.add(cardId);
+      return next;
+    });
+  };
+
+  const completePayment = async (
+    action: PaymentAction,
+    bankAccountId?: string,
+  ): Promise<void> => {
+    const actionId = action.id;
+    try {
+      setPayingId(actionId);
+      if (action.kind === "invoice") {
+        await payCardInvoice(action.id, month, year, bankAccountId);
+        toast.success("Fatura paga com sucesso.");
+        await loadPayables();
+      } else {
+        await payTransaction(action.id, bankAccountId);
+        toast.success("Conta marcada como paga.");
+        setPendingTransactions((current) =>
+          current.filter((transaction) => transaction.id !== action.id),
+        );
+      }
+    } catch (payError) {
+      console.error(payError);
+      toast.error(
+        action.kind === "invoice"
+          ? "Não foi possível pagar a fatura."
+          : "Não foi possível pagar esta conta.",
+      );
+    } finally {
+      setPayingId(null);
+      setPaymentAction(null);
+    }
+  };
+
+  const startPayment = (action: PaymentAction): void => {
+    if (bankAccounts.length > 0) {
+      setSelectedBankAccountId("");
+      setPaymentAction(action);
+    } else {
+      void completePayment(action);
+    }
+  };
+
+  const confirmPayment = (): void => {
+    if (!paymentAction) return;
+    void completePayment(paymentAction, selectedBankAccountId || undefined);
+  };
+
+  const closeNewPayable = (): void => {
+    if (newPayableSaving) return;
+    setNewPayableOpen(false);
+    setNewPayableForm(initialNewPayableForm);
+  };
+
+  const handleNewPayableSubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> => {
+    event.preventDefault();
+    const repeatMonths =
+      newPayableForm.recurrenceMode === "fixed"
+        ? 12
+        : newPayableForm.recurrenceMode === "custom"
+          ? Number(newPayableForm.customRepeatMonths)
+          : 1;
+    const amount = Number(newPayableForm.amount);
+
+    if (!Number.isFinite(amount) || amount <= 0 || !newPayableForm.categoryId) {
+      toast.error("Informe um valor válido e selecione uma categoria.");
+      return;
+    }
+
+    try {
+      setNewPayableSaving(true);
+      const dueDate = `${newPayableForm.dueDate}T12:00:00.000Z`;
+      await createTransaction({
+        description: newPayableForm.description.trim(),
+        amount,
+        categoryId: newPayableForm.categoryId,
+        type: TransactionType.EXPENSE,
+        paymentMethod: newPayableForm.paymentMethod,
+        status: "pending",
+        date: dueDate,
+        dueDate,
+        ...(newPayableForm.bankAccountId
+          ? { bankAccountId: newPayableForm.bankAccountId }
+          : {}),
+        repeatMonths,
+      });
+
+      toast.success("Conta a pagar cadastrada com sucesso.");
+      setNewPayableOpen(false);
+      setNewPayableForm(initialNewPayableForm);
+      await loadPayables();
+    } catch (createError) {
+      console.error(createError);
+      toast.error("Não foi possível cadastrar a conta a pagar.");
+    } finally {
+      setNewPayableSaving(false);
+    }
+  };
+
+  return (
+    <div className="container-app py-6">
+      <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+        <div>
+          <h1 className="text-2xl font-bold">Contas a Pagar</h1>
+          <p className="mt-1 text-sm text-gray-400">
+            Acompanhe contas avulsas e faturas com vencimento no período.
+          </p>
+        </div>
+        <div className="flex w-full flex-col gap-3 md:w-auto md:flex-row md:items-center">
+          <Button
+            type="button"
+            className="w-full whitespace-nowrap md:w-auto"
+            onClick={() => setNewPayableOpen(true)}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Nova Conta a Pagar
+          </Button>
+          <MonthYearSelect
+            month={month}
+            year={year}
+            onMonthChange={setMonth}
+            onYearChange={setYear}
+          />
+        </div>
+      </div>
+
+      <div className="mb-6 grid gap-4 md:grid-cols-3">
+        <Card title="Total a Pagar" icon={<CalendarClock className="text-amber-400" />}>
+          <p className="text-2xl font-semibold text-amber-300">
+            {formatCurrencyWithPrivacy(totalPending, hideValues)}
+          </p>
+        </Card>
+        <Card title="Faturas de Cartão" icon={<CreditCard className="text-primary-500" />}>
+          <p className="text-2xl font-semibold text-primary-400">
+            {formatCurrencyWithPrivacy(totalCardInvoices, hideValues)}
+          </p>
+          <p className="mt-1 text-xs text-gray-400">{cardGroups.length} cartão(ões)</p>
+        </Card>
+        <Card title="Contas Avulsas" icon={<ReceiptText className="text-orange-400" />}>
+          <p className="text-2xl font-semibold text-orange-300">
+            {formatCurrencyWithPrivacy(totalStandalone, hideValues)}
+          </p>
+          <p className="mt-1 text-xs text-gray-400">
+            {standaloneTransactions.length} conta(s)
+          </p>
+        </Card>
+      </div>
+
+      {loading ? (
+        <div className="py-12 text-center text-gray-400">Carregando contas...</div>
+      ) : error ? (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-center">
+          <p className="mb-3 text-red-300">{error}</p>
+          <Button type="button" variant="outline" onClick={() => void loadPayables()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : pendingTransactions.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-gray-700 p-10 text-center text-gray-400">
+          Nenhuma conta pendente com vencimento neste período.
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {cardGroups.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Faturas de Cartão</h2>
+              <div className="space-y-3">
+                {cardGroups.map(([cardId, group]) => {
+                  const expanded = expandedCards.has(cardId);
+                  const invoiceTotal = group.transactions.reduce(
+                    (total, transaction) => total + transaction.amount,
+                    0,
+                  );
+
+                  return (
+                    <Card key={cardId} className="space-y-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <button
+                          type="button"
+                          className="flex min-w-0 items-center gap-3 text-left"
+                          aria-expanded={expanded}
+                          onClick={() => toggleCard(cardId)}
+                        >
+                          <CreditCardBadge card={group.card} />
+                          <span className="font-semibold">
+                            {formatCurrencyWithPrivacy(invoiceTotal, hideValues)}
+                          </span>
+                          <ChevronDown
+                            className={`h-4 w-4 text-gray-400 transition-transform ${
+                              expanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                        <Button
+                          type="button"
+                          variant="success"
+                          isLoading={payingId === cardId}
+                          onClick={() => startPayment({ kind: "invoice", id: cardId })}
+                        >
+                          Pagar Fatura
+                        </Button>
+                      </div>
+
+                      {expanded && (
+                        <div className="divide-y divide-gray-700 border-t border-gray-700">
+                          {group.transactions.map((transaction) => (
+                            <div
+                              key={transaction.id}
+                              className="flex flex-wrap items-center justify-between gap-2 py-3"
+                            >
+                              <div>
+                                <p className="font-medium">{transaction.description}</p>
+                                <p className="text-xs text-gray-400">
+                                  Compra em {formatDate(transaction.date)}
+                                  {transaction.currentInstallment && transaction.installments
+                                    ? ` • Parcela ${transaction.currentInstallment}/${transaction.installments}`
+                                    : ""}
+                                </p>
+                              </div>
+                              <span className="font-semibold text-red-300">
+                                {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {standaloneTransactions.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Contas Avulsas</h2>
+              <div className="space-y-3">
+                {standaloneTransactions.map((transaction) => (
+                  <Card
+                    key={transaction.id}
+                    className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="font-medium">{transaction.description}</p>
+                      <p className="text-xs text-gray-400">
+                        Vencimento: {transaction.dueDate ? formatDate(transaction.dueDate) : "—"}
+                        {" • "}
+                        {paymentMethodLabels[transaction.paymentMethod] ?? "Não informado"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-semibold text-amber-300">
+                        {formatCurrencyWithPrivacy(transaction.amount, hideValues)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="success"
+                        isLoading={payingId === transaction.id}
+                        onClick={() =>
+                          startPayment({ kind: "transaction", id: transaction.id })
+                        }
+                      >
+                        Pagar
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {paymentAction && bankAccounts.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !payingId) {
+              setPaymentAction(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-account-title"
+            className="w-full max-w-md rounded-2xl border border-gray-700 bg-gray-900 p-6 shadow-2xl"
+          >
+            <h2 id="payment-account-title" className="text-xl font-semibold">
+              De qual conta saiu o pagamento?
+            </h2>
+            <p className="mt-1 text-sm text-gray-400">
+              Você pode registrar a conta de origem ou confirmar sem vinculá-la.
+            </p>
+            <Select
+              label="Conta bancária"
+              value={selectedBankAccountId}
+              onChange={(event) => setSelectedBankAccountId(event.target.value)}
+              options={[
+                { value: "", label: "Pagar sem vincular conta" },
+                ...bankAccounts.map((account) => ({
+                  value: account.id,
+                  label: `${account.name} — ${formatCurrencyWithPrivacy(
+                    account.currentBalance,
+                    hideValues,
+                  )}`,
+                })),
+              ]}
+            />
+            <div className="mt-4 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={Boolean(payingId)}
+                onClick={() => setPaymentAction(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="success"
+                isLoading={payingId === paymentAction.id}
+                onClick={confirmPayment}
+              >
+                Confirmar pagamento
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {newPayableOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeNewPayable();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-payable-title"
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-gray-700 bg-gray-900 p-6 shadow-2xl"
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 id="new-payable-title" className="text-xl font-semibold">
+                  Nova Conta a Pagar
+                </h2>
+                <p className="mt-1 text-sm text-gray-400">
+                  Cadastre uma conta futura ou recorrente.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar cadastro"
+                disabled={newPayableSaving}
+                onClick={closeNewPayable}
+                className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-800 hover:text-white disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleNewPayableSubmit}>
+              <Input
+                label="Descrição"
+                name="description"
+                value={newPayableForm.description}
+                onChange={(event) =>
+                  setNewPayableForm((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }))
+                }
+                placeholder="Ex: Energia Elétrica, Internet, Água, Aluguel..."
+                maxLength={120}
+                required
+              />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input
+                  label="Valor (R$)"
+                  name="amount"
+                  type={hideValues ? "password" : "number"}
+                  inputMode="decimal"
+                  min="0.01"
+                  step="0.01"
+                  value={newPayableForm.amount}
+                  onChange={(event) =>
+                    setNewPayableForm((current) => ({
+                      ...current,
+                      amount: event.target.value,
+                    }))
+                  }
+                  placeholder="0,00"
+                  required
+                />
+                <Input
+                  label="Data de Vencimento"
+                  name="dueDate"
+                  type="date"
+                  value={newPayableForm.dueDate}
+                  onChange={(event) =>
+                    setNewPayableForm((current) => ({
+                      ...current,
+                      dueDate: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </div>
+
+              <Select
+                label="Categoria"
+                value={newPayableForm.categoryId}
+                onChange={(event) =>
+                  setNewPayableForm((current) => ({
+                    ...current,
+                    categoryId: event.target.value,
+                  }))
+                }
+                required
+                disabled={categoriesLoading || categoriesError || expenseCategories.length === 0}
+                options={[
+                  { value: "", label: categoriesLoading ? "Carregando..." : "Selecione uma categoria" },
+                  ...expenseCategories.map((category) => ({
+                    value: category.id,
+                    label: category.name,
+                  })),
+                ]}
+              />
+              {categoriesError ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-red-300">
+                  <span>Não foi possível carregar as categorias.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="px-3 py-1.5 text-xs"
+                    onClick={() => void loadExpenseCategories()}
+                  >
+                    Tentar novamente
+                  </Button>
+                </div>
+              ) : expenseCategories.length === 0 && !categoriesLoading ? (
+                <p className="mb-4 text-sm text-amber-300">
+                  Cadastre uma categoria de despesa antes de criar a conta.
+                </p>
+              ) : null}
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Select
+                  label="Forma de Pagamento"
+                  value={newPayableForm.paymentMethod}
+                  onChange={(event) => {
+                    const paymentMethod = payablePaymentMethods.find(
+                      (method) => method.value === event.target.value,
+                    )?.value;
+                    if (paymentMethod) {
+                      setNewPayableForm((current) => ({ ...current, paymentMethod }));
+                    }
+                  }}
+                  options={payablePaymentMethods}
+                />
+                <Select
+                  label="Conta Bancária prevista (opcional)"
+                  value={newPayableForm.bankAccountId}
+                  onChange={(event) =>
+                    setNewPayableForm((current) => ({
+                      ...current,
+                      bankAccountId: event.target.value,
+                    }))
+                  }
+                  options={[
+                    { value: "", label: "Sem conta prevista" },
+                    ...bankAccounts.map((account) => ({
+                      value: account.id,
+                      label: account.name,
+                    })),
+                  ]}
+                />
+              </div>
+
+              <Select
+                label="Recorrência"
+                value={newPayableForm.recurrenceMode}
+                onChange={(event) => {
+                  const recurrenceMode = recurrenceModes.find(
+                    (mode) => mode === event.target.value,
+                  );
+                  if (recurrenceMode) {
+                    setNewPayableForm((current) => ({ ...current, recurrenceMode }));
+                  }
+                }}
+                options={[
+                  { value: "once", label: "Conta única (1x)" },
+                  { value: "fixed", label: "Conta Fixa Mensal (12 meses)" },
+                  { value: "custom", label: "Personalizado (2 a 24 meses)" },
+                ]}
+              />
+              {newPayableForm.recurrenceMode === "custom" && (
+                <Select
+                  label="Quantidade de meses"
+                  value={newPayableForm.customRepeatMonths}
+                  onChange={(event) =>
+                    setNewPayableForm((current) => ({
+                      ...current,
+                      customRepeatMonths: event.target.value,
+                    }))
+                  }
+                  options={Array.from({ length: 23 }, (_, index) => {
+                    const months = index + 2;
+                    return { value: String(months), label: `${months} meses` };
+                  })}
+                />
+              )}
+
+              <div className="mt-5 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={newPayableSaving}
+                  onClick={closeNewPayable}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  isLoading={newPayableSaving}
+                  disabled={categoriesLoading || categoriesError || expenseCategories.length === 0}
+                >
+                  Salvar Conta
+                </Button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Payables;

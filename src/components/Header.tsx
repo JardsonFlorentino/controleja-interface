@@ -1,6 +1,7 @@
-import { LogIn, LogOut } from "lucide-react";
+import { Eye, EyeOff, LogIn, LogOut } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { useAuth } from "../context/useAuth";
+import { usePrivacy } from "../context/usePrivacy";
 import BrandLogo from "./BrandLogo";
 
 interface NavLink {
@@ -10,16 +11,20 @@ interface NavLink {
 
 const Header = () => {
   const { authState, signOut } = useAuth();
+  const { hideValues, toggleHideValues } = usePrivacy();
   const { pathname } = useLocation();
 
-  const isAutenticated: boolean = !!authState.user;
+  const isAuthenticated: boolean = !!authState.user;
 
   const navLink: NavLink[] = [
     { name: "Dashboard", path: "/dashboard" },
     { name: "Transações", path: "/transacoes" },
+    { name: "Contas a Pagar", path: "/contas-a-pagar" },
+    { name: "Cartões", path: "/cartoes" },
+    { name: "Contas", path: "/contas" },
   ];
 
-  const handleSingOut = (): void => {
+  const handleSignOut = (): void => {
     signOut();
   };
 
@@ -30,7 +35,7 @@ const Header = () => {
       return (
         <img
           src={authState.user.photoURL}
-          alt={`foto de perfil do(a) ${authState.user.displayName}`}
+          alt={`Foto de perfil de ${authState.user.displayName ?? "usuário"}`}
           className="w-8 h-8 rounded-full border border-gray-700"
         />
       );
@@ -47,24 +52,24 @@ const Header = () => {
     <header className="bg-gray-900 border-b border-gray-700">
       <div className="container-app">
         {/* DESKTOP: tudo em uma linha só */}
-        <div className="hidden md:flex items-center justify-between py-4">
+        <div className="hidden xl:flex items-center justify-between py-4">
           {/* LOGO */}
           <Link
-            to={isAutenticated ? "/dashboard" : "/"}
+            to={isAuthenticated ? "/dashboard" : "/"}
             className="flex items-center"
           >
             <BrandLogo className="h-9 w-auto" />
           </Link>
 
           {/* NAV Desktop (meio) */}
-          {isAutenticated && (
+          {isAuthenticated && (
             <nav className="flex space-x-3">
               {navLink.map((link) => (
                 <Link
                   key={link.path}
                   to={link.path}
                   className={
-                    pathname === link.path
+                    pathname === link.path || pathname.startsWith(`${link.path}/`)
                       ? "text-primary-500 bg-primary-500/10 rounded-md h-10 px-3 py-2"
                       : "text-gray-400 h-10 px-3 py-2 hover:text-primary-500 hover:bg-primary-500/5 rounded-md"
                   }
@@ -77,7 +82,7 @@ const Header = () => {
 
           {/* USUÁRIO Desktop (direita) */}
           <div className="flex items-center space-x-4">
-            {isAutenticated ? (
+            {isAuthenticated ? (
               <div className="flex items-center space-x-4">
                 {renderAvatar()}
                 <span className="text-sm font-medium">
@@ -85,38 +90,62 @@ const Header = () => {
                 </span>
                 <button
                   type="button"
+                  aria-label={hideValues ? "Mostrar valores" : "Ocultar valores"}
+                  title={hideValues ? "Mostrar valores" : "Ocultar valores"}
+                  aria-pressed={hideValues}
+                  onClick={toggleHideValues}
+                  className="rounded-full p-2 text-gray-300 transition-colors hover:bg-gray-800 hover:text-primary-400"
+                >
+                  {hideValues ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+                <button
+                  type="button"
                   aria-label="Sair"
-                  onClick={handleSingOut}
+                  onClick={handleSignOut}
                   className="hover:text-red-300 hover:bg-red-500 p-2 rounded-full transition-colors cursor-pointer"
                 >
                   <LogOut className="text-gray-200" />
                 </button>
               </div>
             ) : (
-              <Link to="/login">
-                <LogIn className="gb-primary-500 text-gray-900 font-semibold px-5 py-2.5 rounded-xl flex items-center justify-center hover:bg-primary-500 transition-all" />
+              <Link
+                to="/login"
+                aria-label="Entrar"
+                className="rounded-full p-2 text-primary-400 transition-colors hover:bg-primary-500/10 hover:text-primary-300"
+              >
+                <LogIn size={20} />
               </Link>
             )}
           </div>
         </div>
 
         {/* MOBILE: duas linhas */}
-        <div className="md:hidden py-3 space-y-3">
+        <div className="xl:hidden py-3 space-y-3">
           {/* Linha 1: logo + avatar/sair */}
           <div className="flex items-center justify-between gap-3">
             <Link
-              to={isAutenticated ? "/dashboard" : "/"}
+              to={isAuthenticated ? "/dashboard" : "/"}
               className="flex items-center"
             >
               <BrandLogo className="h-8 w-auto" />
             </Link>
 
-            {isAutenticated ? (
+            {isAuthenticated ? (
               <div className="flex items-center gap-2">
                 {renderAvatar()}
                 <button
                   type="button"
-                  onClick={handleSingOut}
+                  aria-label={hideValues ? "Mostrar valores" : "Ocultar valores"}
+                  title={hideValues ? "Mostrar valores" : "Ocultar valores"}
+                  aria-pressed={hideValues}
+                  onClick={toggleHideValues}
+                  className="rounded-full p-1.5 text-gray-300 hover:bg-gray-800 hover:text-primary-400"
+                >
+                  {hideValues ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
                   className="p-1.5 rounded-full hover:bg-red-500/10 text-red-400"
                   aria-label="Sair"
                 >
@@ -124,25 +153,30 @@ const Header = () => {
                 </button>
               </div>
             ) : (
-              <Link to="/login">
-                <LogIn className="gb-primary-500 text-gray-900 font-semibold px-4 py-2 rounded-lg flex items-center justify-center hover:bg-primary-500 transition-all" />
+              <Link
+                to="/login"
+                aria-label="Entrar"
+                className="rounded-full p-1.5 text-primary-400 transition-colors hover:bg-primary-500/10 hover:text-primary-300"
+              >
+                <LogIn size={20} />
               </Link>
             )}
           </div>
 
           {/* Linha 2: abas largas */}
-          {isAutenticated && (
-            <nav className="flex w-full gap-2 text-sm">
+          {isAuthenticated && (
+            <nav className="grid w-full grid-cols-2 gap-2 text-sm">
               {navLink.map((link) => {
-                const active = pathname === link.path;
+                const active =
+                  pathname === link.path || pathname.startsWith(`${link.path}/`);
                 return (
                   <Link
                     key={link.path}
                     to={link.path}
                     className={
                       active
-                        ? "flex-1 text-center text-primary-500 bg-primary-500/10 rounded-md px-3 py-2"
-                        : "flex-1 text-center text-gray-300 px-3 py-2 hover:text-primary-500 hover:bg-primary-500/5 rounded-md"
+                        ? "text-center text-primary-500 bg-primary-500/10 rounded-md px-3 py-2"
+                        : "text-center text-gray-300 px-3 py-2 hover:text-primary-500 hover:bg-primary-500/5 rounded-md"
                     }
                   >
                     {link.name}

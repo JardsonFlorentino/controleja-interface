@@ -1,27 +1,18 @@
-import { createContext, useEffect, useState, type ReactNode } from "react";
-import type { AuthState } from "../types/authe";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   signInWithPopup,
   onAuthStateChanged,
   signOut as firebaseSignOut,
 } from "firebase/auth";
 import { firebaseAuth, googleAuthProvider } from "../config/firebase";
-
-interface AuthContextProps {
-  authState: AuthState;
-  signWithGoogle: () => Promise<void>;
-  signOut: () => Promise<void>;
-}
-
-export const AuthContext = createContext<AuthContextProps | undefined>(
-  undefined,
-);
+import { AuthContext } from "./auth-context";
+import type { AuthState } from "../types/authe";
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [authState, setAuthState] = useState<AuthState>({
     user: null,
     error: null,
-    loading: false,
+    loading: true,
   });
 
   useEffect(() => {

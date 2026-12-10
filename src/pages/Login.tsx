@@ -39,7 +39,7 @@ const Login = () => {
                 <p className="mt-1 text-sm text-gray-600">Acesse sua conta para começar a gerenciar suas finanças</p>
             </section>
 
-            <GoogleLoginButton onClick={handleLogin} isLoading={false} />
+            <GoogleLoginButton onClick={handleLogin} isLoading={authState.loading} />
 
             {authState.error && (
                 <div className="bg-red-50 text-center text-red-700 mt-4">

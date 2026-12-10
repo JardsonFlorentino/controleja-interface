@@ -63,7 +63,7 @@ const handlePreviousMonth = (): void => {
                 value={month}
                 onChange={(e) => onMonthChange(Number(e.target.value))}
                 id="month-select" 
-                className="cursor-pointer bg-gray-800 border border-gray-700 rounded-md py-1 px-3 text-sm font-medium text-gray-100 focus: outline-none focus:ring-2 focus:ring-primary-500  mr-2">
+                className="cursor-pointer bg-gray-800 border border-gray-700 rounded-md py-1 px-3 text-sm font-medium text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 mr-2">
                     {monthNames.map((name, index) => (
                        <option key={name} value={index + 1}>{name}</option> 
                     ))}
@@ -73,7 +73,7 @@ const handlePreviousMonth = (): void => {
                 <select id="year-select"
                 onChange={(e) => onYearChange(Number(e.target.value))}
                 value={year}
-                className="cursor-pointer bg-gray-800 border border-gray-700 rounded-md py-1 px-3 text-sm font-medium text-gray-100 focus: outline-none focus:ring-2 focus:ring-primary-500">
+                className="cursor-pointer bg-gray-800 border border-gray-700 rounded-md py-1 px-3 text-sm font-medium text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500">
                     {years.map((name) => (
                        <option key={name} value={name}>{name}</option> 
                     ))}

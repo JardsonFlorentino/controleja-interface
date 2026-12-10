@@ -19,7 +19,7 @@ api.interceptors.request.use(
     const user = firebaseAuth.currentUser;
 
     if (user) {
-      const token = await user.getIdToken(true); // força token atualizado
+      const token = await user.getIdToken();
       config.headers["Authorization"] = `Bearer ${token}`;
     }
 
