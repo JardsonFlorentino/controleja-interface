@@ -1,6 +1,6 @@
-## 💰 ControleJá - Interface Web
+## 💰 ControleFin - Interface Web
 
-<img width="1536" height="1024" alt="ChatGPT Image 1 de dez  de 2025, 18_43_20" src="https://github.com/user-attachments/assets/746bb9fe-93de-4e2b-909b-3557bd5d3339" />
+<img width="360" height="64" alt="ControleFin - Gestão Financeira" src="./public/controlefin-logo.svg" />
 
 
 Aplicação frontend para controle financeiro pessoal e de pequenos negócios, construída com React, TypeScript e Vite.
@@ -9,13 +9,13 @@ Permite visualizar saldo, receitas, despesas, categorias e relatórios gráficos
 ---
 
 ## 🌐 Aplicação Online
-**🔗 Site:** [https://controleja.jardsonflorentino.com.br/](https://controleja.jardsonflorentino.com.br/)
+**🔗 Site:** [https://controlefin.jardsonflorentino.com.br/](https://controlefin.jardsonflorentino.com.br/)
 
 
 
 ## 📝 Descrição
 
-A interface web do ControleJá é o frontend de uma plataforma de finanças que ajuda usuários a organizarem despesas e receitas mensais.
+A interface web do ControleFin é o frontend de uma plataforma de finanças que ajuda usuários a organizarem despesas e receitas mensais.
 
 O projeto foi desenvolvido como parte do curso Full Stack do DevClub, com foco em boas práticas modernas de frontend:
 
@@ -73,14 +73,14 @@ Pré-requisitos
 
 - Node.js 18+
 - npm ou yarn
-- Backend do ControleJá rodando localmente (API)
+- Backend do ControleFin rodando localmente (API)
 
 Passos
 
 ```bash
 # Clonar o repositório da interface
-git clone https://github.com/SEU_USUARIO/controleja-interface.git
-cd controleja-interface
+git clone https://github.com/SEU_USUARIO/controlefin-interface.git
+cd controlefin-interface
 
 # Instalar dependências
 npm install
@@ -118,9 +118,9 @@ src/
 
 ## 🔗 Repositórios Relacionados
 
-Frontend: [controleja-interface (este repositório)](https://github.com/JardsonFlorentino/controleja-interface)
+Frontend: [controlefin-interface (este repositório)](https://github.com/JardsonFlorentino/controlefin-interface)
 
-Backend: [https://github.com/JardsonFlorentino/controleja-api](https://github.com/JardsonFlorentino/controleja-api)
+Backend: [https://github.com/JardsonFlorentino/controlefin-api](https://github.com/JardsonFlorentino/controlefin-api)
 
 ## 🙋‍♂️ Autor
 

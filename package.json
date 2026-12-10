@@ -1,5 +1,6 @@
 {
-  "name": "controleja-interface",
+  "name": "controlefin-interface",
+  "description": "Interface web do ControleFin para gestão financeira pessoal e de pequenos negócios.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

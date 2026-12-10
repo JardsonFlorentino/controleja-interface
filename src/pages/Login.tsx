@@ -1,8 +1,9 @@
 
 import { useEffect } from "react";
 import GoogleLoginButton from "../components/GoogleLoginButton";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
+import BrandLogo from "../components/BrandLogo";
 
 
 const Login = () => {
@@ -29,7 +30,7 @@ const Login = () => {
    <div className="min-h-screen flex items-center justify-center bg-gray-200 py-12 px-4 sm:px-6 lg-px-8 ">
     <div className="max-w-md w-full space-y-8">
         <header>
-            <h1 className="text-center text-3xl font-extrabold text-gray-900">ControleJá</h1>
+            <BrandLogo className="mx-auto h-12 w-auto" />
             <p className="mt-2 text-center text-sm text-gray-600">Gerencie suas finanças de forma simples e eficiente</p>
         </header>
         <main className="mt-8 bg-white p-8 px-4 shadow-md rounded-lg sm:px-10 space-y-6">

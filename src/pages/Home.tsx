@@ -1,4 +1,5 @@
 import Button from "../components/Button";
+import BrandLogo from "../components/BrandLogo";
 import { type JSX } from "react";
 import { Wallet, TrendingUp, List, CreditCard} from "lucide-react" 
 import { useNavigate } from "react-router-dom";
@@ -47,7 +48,9 @@ const Home = () => {
       <section className="py-12 md:py-20">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
           <div>
-            <h1 className="text-4xl md:text-5Sxl font-bold text-white mb-6">Gerencie suas finanças com o <span className="text-primary-500">ControleJá</span></h1>
+            <h1 className="mb-6">
+              <BrandLogo className="h-14 sm:h-16 w-auto max-w-full" />
+            </h1>
             <p className="text-lg text-white mb-8">
               Uma plataforma simples e eficiente para controlar suas despesas e receitas. 
               Organize suas finanças pessoais ou do seu negócio com facilidade.
@@ -63,7 +66,7 @@ const Home = () => {
       <section className="py-12 md:py-20 bg-gray-900 rounded-xl">
          <div className="container-app">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-white mb-4">Recursos do ControleJá</h2>
+            <h2 className="text-3xl font-bold text-white mb-4">Recursos do ControleFin</h2>
             <p className="text-lg text-white max-w-2xl mx-auto">Nossa plataforma oferece tudo o que você precisa para manter suas finanças organizadas.</p>
           </div>
 
@@ -91,7 +94,7 @@ const Home = () => {
       <section className="py-12 md:py-20">
         <div className="bg-gray-900 p-8 md:p-12 rounded-xl text-center border border-gray-700">
           <h2 className="text-2xl md:text-3xl font-bold text-white mb-4">Pronto para organizar suas finanças?</h2>
-          <p className="text-white text-opacy-90 max-w-2xl mx-auto mb-8">Comece a usar o ControleJá hoje mesmo e tenha o controle total sobre seu dinheiro. É gratuito e fácil de usar!</p>
+          <p className="text-white text-opacy-90 max-w-2xl mx-auto mb-8">Comece a usar o ControleFin hoje mesmo e tenha o controle total sobre seu dinheiro. É gratuito e fácil de usar!</p>
           <Button className="mx-auto px-6 py-3" onClick={() => navigate("/login")}>Criar Conta Gratuita</Button>
         </div>
       </section>

@@ -1,6 +1,7 @@
-import { Activity, LogIn, LogOut } from "lucide-react";
+import { LogIn, LogOut } from "lucide-react";
 import { Link, useLocation } from "react-router";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
+import BrandLogo from "./BrandLogo";
 
 interface NavLink {
   name: string;
@@ -50,10 +51,9 @@ const Header = () => {
           {/* LOGO */}
           <Link
             to="/"
-            className="flex gap-2 text-xl text-primary-500 items-center font-bold"
+            className="flex items-center"
           >
-            <Activity className="h-6 w-6" />
-            ControleJá
+            <BrandLogo className="h-9 w-auto" />
           </Link>
 
           {/* NAV Desktop (meio) */}
@@ -106,10 +106,9 @@ const Header = () => {
           <div className="flex items-center justify-between gap-3">
             <Link
               to="/"
-              className="flex gap-2 text-lg text-primary-500 items-center font-bold"
+              className="flex items-center"
             >
-              <Activity className="h-6 w-6" />
-              ControleJá
+              <BrandLogo className="h-8 w-auto" />
             </Link>
 
             {isAutenticated ? (
